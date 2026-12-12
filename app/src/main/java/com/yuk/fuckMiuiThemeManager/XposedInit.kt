@@ -175,6 +175,22 @@ class XposedInit : IXposedHookLoadPackage {
 
         // 3. 被混淆的方法：交给 DexKit 按字符串特征定位
         runCatching { hookObfuscatedByDexKit(lpparam) }.onFailure { LogHelper.ex(it) }
+       
+        // 4. 网络请求日志：打印 okhttp 请求 URL，定位 downloadRight 接口
+        runCatching {
+            val clientClass = lpparam.loadClass("okhttp3.OkHttpClient")
+            MethodFinder.fromClass(clientClass)
+                .filterByName("newCall")
+                .filterByParamCount(1)
+                .beforeAll { param ->
+                    runCatching {
+                        val req = param.args[0]
+                        val url = XposedHelpers.callMethod(req, "url").toString()
+                        LogHelper.d("FTM: HTTP URL $url")
+                    }.onFailure { t -> LogHelper.ex(t) }
+                }
+            LogHelper.d("FTM: HTTP logger installed")
+        }.onFailure { LogHelper.ex(it) }
     }
 
     /**
