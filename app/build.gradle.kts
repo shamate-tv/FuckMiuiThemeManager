@@ -12,7 +12,7 @@ android {
 
     defaultConfig {
         applicationId = "com.yuk.fuckMiuiThemeManager"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 34
         versionCode = 19
         versionName = "1.9.0"
