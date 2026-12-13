@@ -176,20 +176,29 @@ class XposedInit : IXposedHookLoadPackage {
         // 3. 被混淆的方法：交给 DexKit 按字符串特征定位
         runCatching { hookObfuscatedByDexKit(lpparam) }.onFailure { LogHelper.ex(it) }
        
-        // 4. 网络请求日志：打印 okhttp 请求 URL，定位 downloadRight 接口
+        // 4b. 网络日志：java.net.URL 构造 + 系统 okhttp（备用 hook 点）
         runCatching {
-            val clientClass = lpparam.loadClass("okhttp3.OkHttpClient")
-            MethodFinder.fromClass(clientClass)
+            XposedBridge.hookAllConstructors(java.net.URL::class.java, object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    runCatching {
+                        LogHelper.d("FTM: URL " + (param.thisObject as java.net.URL).toString())
+                    }.onFailure { LogHelper.ex(it) }
+                }
+            })
+            LogHelper.d("FTM: URL logger installed")
+        }.onFailure { LogHelper.ex(it) }
+
+        runCatching {
+            val sysClient = lpparam.loadClass("com.android.okhttp.OkHttpClient")
+            MethodFinder.fromClass(sysClient)
                 .filterByName("newCall")
                 .filterByParamCount(1)
-                .beforeAll { param ->
+                .beforeAll { p ->
                     runCatching {
-                        val req = param.args[0]
-                        val url = XposedHelpers.callMethod(req, "url").toString()
-                        LogHelper.d("FTM: HTTP URL $url")
-                    }.onFailure { t -> LogHelper.ex(t) }
+                        LogHelper.d("FTM: SYSOK " + XposedHelpers.callMethod(p.args[0], "url").toString())
+                    }.onFailure { LogHelper.ex(it) }
                 }
-            LogHelper.d("FTM: HTTP logger installed")
+            LogHelper.d("FTM: sysokhttp logger installed")
         }.onFailure { LogHelper.ex(it) }
     }
 
