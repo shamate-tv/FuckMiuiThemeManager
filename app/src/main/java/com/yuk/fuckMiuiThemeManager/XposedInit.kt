@@ -178,7 +178,7 @@ class XposedInit : IXposedHookLoadPackage {
        
         // 4c. 拦截 downV2（downloadRight 校验）伪造成功
         runCatching {
-            val cls = lpparam.loadClass("com.android.okhttp.internal.http.HttpURLConnectionImpl")
+            val cls = lpparam.loadClass("com.android.okhttp.internal.huc.HttpURLConnectionImpl")
             val fake = "{\"code\":0,\"message\":\"success\",\"data\":{\"download\":true,\"right\":true}}"
             MethodFinder.fromClass(cls)
                 .filterByName("getResponseCode")
