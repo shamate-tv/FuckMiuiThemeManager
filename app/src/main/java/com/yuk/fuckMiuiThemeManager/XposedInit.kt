@@ -176,29 +176,33 @@ class XposedInit : IXposedHookLoadPackage {
         // 3. 被混淆的方法：交给 DexKit 按字符串特征定位
         runCatching { hookObfuscatedByDexKit(lpparam) }.onFailure { LogHelper.ex(it) }
        
-        // 4b. 网络日志：java.net.URL 构造 + 系统 okhttp（备用 hook 点）
+        // 4c. 拦截 downV2（downloadRight 校验）伪造成功
         runCatching {
-            XposedBridge.hookAllConstructors(java.net.URL::class.java, object : XC_MethodHook() {
-                override fun afterHookedMethod(param: MethodHookParam) {
-                    runCatching {
-                        LogHelper.d("FTM: URL " + (param.thisObject as java.net.URL).toString())
-                    }.onFailure { LogHelper.ex(it) }
-                }
-            })
-            LogHelper.d("FTM: URL logger installed")
-        }.onFailure { LogHelper.ex(it) }
-
-        runCatching {
-            val sysClient = lpparam.loadClass("com.android.okhttp.OkHttpClient")
-            MethodFinder.fromClass(sysClient)
-                .filterByName("newCall")
-                .filterByParamCount(1)
+            val cls = lpparam.loadClass("com.android.okhttp.internal.http.HttpURLConnectionImpl")
+            val fake = "{\"code\":0,\"message\":\"success\",\"data\":{\"download\":true,\"right\":true}}"
+            MethodFinder.fromClass(cls)
+                .filterByName("getResponseCode")
                 .beforeAll { p ->
                     runCatching {
-                        LogHelper.d("FTM: SYSOK " + XposedHelpers.callMethod(p.args[0], "url").toString())
+                        val u = XposedHelpers.callMethod(p.thisObject, "getURL").toString()
+                        if (u.contains("/thm/native/downV2")) {
+                            LogHelper.d("FTM: FAKE downV2 code 200")
+                            p.result = 200
+                        }
                     }.onFailure { LogHelper.ex(it) }
                 }
-            LogHelper.d("FTM: sysokhttp logger installed")
+            MethodFinder.fromClass(cls)
+                .filterByName("getInputStream")
+                .beforeAll { p ->
+                    runCatching {
+                        val u = XposedHelpers.callMethod(p.thisObject, "getURL").toString()
+                        if (u.contains("/thm/native/downV2")) {
+                            LogHelper.d("FTM: FAKE downV2 body")
+                            p.result = java.io.ByteArrayInputStream(fake.toByteArray(Charsets.UTF_8))
+                        }
+                    }.onFailure { LogHelper.ex(it) }
+                }
+            LogHelper.d("FTM: downV2 fake hook installed")
         }.onFailure { LogHelper.ex(it) }
     }
 
